@@ -1,0 +1,117 @@
+// ============================================================================
+// PRISMA SCHEMA — single source of truth for the database
+// ============================================================================
+// THIS FILE DEFINES:
+//   * What tables exist
+//   * Their columns and types
+//   * Their relationships (1:1, 1:N, N:M)
+// AFTER CHANGING THIS FILE YOU MUST RUN:
+//   npx prisma migrate dev --name <something>      // creates a SQL migration
+//   npx prisma generate                            // regenerates the TS client
+// ============================================================================
+
+generator client {
+  // Using the new prisma-client generator (Prisma v7).
+  // It outputs a TYPED client we import as:  from './generated/prisma/client'
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ----------------------------------------------------------------------------
+// ROLE ENUM
+// ----------------------------------------------------------------------------
+// Using an enum is safer than a free-text string. Postgres will refuse any
+// value that isn't ADMIN or USER. During the exam you can add more roles
+// (e.g. MANAGER, CASHIER) by just adding them here and re-migrating.
+enum Role {
+  ADMIN
+  USER
+}
+
+// ----------------------------------------------------------------------------
+// USER — owner of posts (1:N example)
+// ----------------------------------------------------------------------------
+model User {
+  id          Int      @id @default(autoincrement())
+  email       String   @unique                         // login identifier
+  firstName   String
+  lastName    String
+  phoneNumber String?                                  // optional field
+  password    String                                   // ALWAYS stored hashed (bcrypt)
+  role        Role     @default(USER)                  // enum from above
+  // refreshToken stores the LATEST refresh token (hashed). When the user
+  // logs out we set it to null which instantly invalidates the session.
+  refreshToken      String?
+  // For "forgot password": when a user requests a reset we save a random
+  // token + expiry. The reset link sent by email contains that token.
+  resetToken        String?
+  resetTokenExpiry  DateTime?
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // RELATIONSHIPS ----------------------------------------------------------
+  // 1:N — one user can have MANY posts. The reverse side is in the Post model.
+  posts       Post[]
+}
+
+// ----------------------------------------------------------------------------
+// POST — belongs to a User (N:1) and has many Categories (N:M)
+// ----------------------------------------------------------------------------
+// This is your reusable template for ANY child entity:
+//   Booking -> Customer        (rename Post -> Booking, User -> Customer)
+//   CarEntry -> Parking        (rename Post -> CarEntry, User -> Parking)
+//   Patient -> Doctor          (rename, etc.)
+model Post {
+  id          Int      @id @default(autoincrement())
+  title       String
+  content     String
+  // STATUS field — extremely common in exams (active/inactive, paid/unpaid,
+  // in/out, available/booked). Default is DRAFT here, change as needed.
+  status      String   @default("DRAFT")
+  // AMOUNT field — for systems that need money (parking fee, ticket price...)
+  amount      Float    @default(0)
+
+  // N:1 — many posts belong to ONE author (User).
+  // onDelete: Cascade means deleting a user deletes their posts.
+  author      User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  authorId    Int
+
+  // N:M — a post can have MANY categories AND a category can have MANY posts.
+  // Prisma creates the join table automatically (implicit many-to-many).
+  categories  Category[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// ----------------------------------------------------------------------------
+// CATEGORY — other side of the N:M
+// ----------------------------------------------------------------------------
+model Category {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  posts     Post[]                                     // N:M back-reference
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ----------------------------------------------------------------------------
+// PRODUCT — independent CRUD example (no relations). Copy this file structure
+// to spin up a new resource quickly: rename Product -> Car/Room/Book/etc.
+// ----------------------------------------------------------------------------
+model Product {
+  id          Int      @id @default(autoincrement())
+  name        String
+  description String?
+  price       Float
+  quantity    Int      @default(0)
+  status      String   @default("ACTIVE")            // active / out_of_stock / discontinued
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
